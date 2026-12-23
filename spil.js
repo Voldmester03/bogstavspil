@@ -12,11 +12,11 @@ const mix=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.floor(Math.random()
 // ---- fælles skærm ----
 function host(){
  const KEY='bogstavspil-skaerm';
- const fresh=o=>({room:rnd(9),key:rnd(16),T:90,M:75,pl:{},nk:1,...o,ph:'lobby',rd:1,q:0,L:'',K:[],t0:0,a:{},x:{},hist:{},ls:[],cs:[]});
+ const fresh=o=>({room:rnd(9),key:rnd(16),T:90,M:75,pl:{},nk:1,...o,ph:'lobby',rd:1,q:0,L:'',K:[],t0:0,a:{},x:{},ai:{},j:'',hist:{},ls:[],cs:[]});
  let s={M:75,...(load(KEY)||fresh())},up=false,arm='',net;
  $('host').hidden=false;
  const keys=()=>Object.keys(s.pl),of=id=>keys().find(k=>s.pl[k].id==id);
- const good=(k,i)=>{const v=s.a[k]?.v[i]?.trim();return !!v&&(s.x[k+':'+i]??first(v,s.L))};
+ const good=(k,i)=>{const v=s.a[k]?.v[i]?.trim();return !!v&&(s.x[k+':'+i]??(first(v,s.L)&&s.ai?.[k+':'+i]?.ok!==false))};
  const count=k=>[0,1,2,3].filter(i=>good(k,i)).length;
  // Flest rigtige først, derefter hurtigste. Samme antal og samme tid deler pladsen
  const places=()=>{const r=keys().filter(k=>count(k)).map(k=>({k,c:count(k),ms:s.a[k].ms})).sort((a,b)=>b.c-a.c||a.ms-b.ms);let p=0;r.forEach((x,i)=>{if(!i||x.c!=r[i-1].c||x.ms!=r[i-1].ms)p=i;x.p=p});return r};
@@ -26,12 +26,22 @@ function host(){
  // Slut, når én er nået målet. Står flere lige i spidsen, spilles der en runde til
  const done=()=>{const b=board();return b[0]?.p>=s.M&&b[0].p>(b[1]?.p??-1)};
  const save=()=>store(KEY,s);
- function cast(x){const R=s.ph=='end'?places():[];net.send({t:'s',ph:s.ph,q:s.q,L:s.L,K:s.K,T:s.T*1000,e:Date.now()-s.t0,
+ function cast(x){const R=s.ph=='end'?places():[];net.send({t:'s',ph:s.ph,q:s.q,L:s.L,K:s.K,j:s.j=='venter',T:s.T*1000,e:Date.now()-s.t0,
   pl:keys().map(k=>({id:s.pl[k].id,n:s.pl[k].n,l:!!s.a[k]?.l,pt:total(k),...(s.ph=='end'?{c:count(k),p:s.hist[s.rd]?.[k]||0,nr:(R.find(r=>r.k==k)?.p??-1)+1}:{})})),...x})}
  const sync=()=>{save();cast();draw()};
  const pick=(all,used,n)=>{let o=mix(all.filter(x=>!used.includes(x))).slice(0,n);if(o.length<n){used.length=0;o=mix(all).slice(0,n)}used.push(...o);return o};
- function begin(){s.ph='run';s.q=Date.now();s.t0=Date.now()+COUNT;s.L=pick(LETTERS,s.ls,1)[0];s.K=pick(CATS,s.cs,4);s.a={};s.x={};sync()}
- function finish(){s.ph='end';reckon();sync()}
+ function begin(){s.ph='run';s.q=Date.now();s.t0=Date.now()+COUNT;s.L=pick(LETTERS,s.ls,1)[0];s.K=pick(CATS,s.cs,4);s.a={};s.x={};s.ai={};s.j='';sync()}
+ function finish(){s.ph='end';s.j='';reckon();if(Dommer.on())return judge();sync()}
+ // Ens svar bedømmes kun én gang, så alle får samme dom. Navne sendes ikke med
+ async function judge(){
+  const q=s.q,L=s.L,ask=[],at={};
+  for(const k of keys())for(let i=0;i<4;i++){const v=s.a[k]?.v[i]?.trim();if(!v||!first(v,L))continue;const id=i+'|'+v.toLowerCase();if(!at[id]){at[id]=[];ask.push({id,kategori:s.K[i],svar:v})}at[id].push(k+':'+i)}
+  if(!ask.length){s.j='';return sync()}
+  s.j='venter';sync();let ny={},j='klar';
+  try{const d=await Dommer.doem(L,ask.map(({kategori,svar})=>({kategori,svar})));ask.forEach((x,n)=>{for(const c of at[x.id])ny[c]=d[n]})}
+  catch(e){console.warn(e);j=Dommer.fejl(e)}
+  if(s.q!=q||s.ph!='end')return;
+  s.ai=ny;s.j=j;reckon();sync()}
  function next(){if(done())s.ph='over';else{s.rd++;return begin()}sync()}
  function got(m){
   const id=String(m.id||'').slice(0,24);if(!id)return;let k=of(id);
@@ -60,23 +70,31 @@ function host(){
  function side(){const b=board(),m=b[0]?.p||0;
   $('board').innerHTML=b.map(x=>`<li class="${m&&x.p==m?'top':''}"><i class="f">${b.findIndex(y=>y.p==x.p)+1}</i><span>${esc(x.n)}</span><b>${x.p}</b><button data-k="${x.k}" aria-label="Fjern ${esc(x.n)}">${arm==x.k?'Sikker?':'Fjern'}</button></li>`).join('')||'<li style="display:block">Ingen er med endnu</li>';
   $('new').textContent=arm=='new'?'Slet alle point?':'Nyt spil'}
+ let aiOpen=false;
+ function aiBox(msg=''){const B=$('ai');if(!B)return;
+  if(Dommer.on()){B.innerHTML='<p><b>AI-dommeren er slået til.</b> Den tjekker svarene efter hver runde.</p><button id="aioff">Slå fra</button>';$('aioff').onclick=()=>{Dommer.off();aiBox()};return}
+  if(!aiOpen){B.innerHTML='<button id="aion">Slå AI-dommer til</button>';$('aion').onclick=()=>{aiOpen=true;aiBox();$('aikey').focus()};return}
+  B.innerHTML=`<form><label for="aikey">API-nøgle fra platform.claude.com</label><div><input id="aikey" type="password" autocomplete="off" placeholder="sk-ant-…"><button class="main" id="aisave">Gem</button></div><p id="aimsg" aria-live="polite">${esc(msg)||'Nøglen gemmes kun i browseren på den her computer.'}</p></form>`;
+  B.querySelector('form').onsubmit=async e=>{e.preventDefault();const v=$('aikey').value.trim();if(!v)return;$('aisave').disabled=true;$('aimsg').textContent='Tjekker nøglen…';try{await Dommer.gem(v);aiOpen=false;aiBox()}catch(x){console.warn(x);if($('aikey')){$('aimsg').textContent=Dommer.fejl(x)+'. Prøv igen.';$('aisave').disabled=false}}}}
  let shown='';
  function draw(){
+  // Skriver nogen en nøgle, mens andre melder sig til, skal feltet være i fred
+  if(s.ph=='lobby'&&$('aikey')?.value){side();$('go').disabled=!keys().length;$('tip').textContent=`${keys().length} er med.`;return}
   side();const P=keys(),go=$('go');$('rd').textContent=s.ph=='lobby'?'':s.ph=='over'?'Slut':`Runde ${s.rd}, først til ${s.M}`;
-  $('skip').hidden=s.ph!='run';go.hidden=false;go.disabled=!P.length;
+  const busy=s.ph=='end'&&s.j=='venter',bad=s.ph=='end'&&!!s.j&&!busy&&s.j!='klar';$('skip').hidden=s.ph!='run'&&!bad;$('skip').textContent=bad?'Spørg AI igen':'Nyt bogstav';go.hidden=false;go.disabled=!P.length||busy;
   go.textContent={lobby:'Start spillet',run:'Stop runden',end:done()?'Se vinderen':'Næste bogstav',over:'Spil igen'}[s.ph];
-  $('tip').textContent={lobby:P.length?`${P.length} er med.`:'Spillet kan starte, når den første er med.',run:'Runden slutter, når alle har afleveret, eller tiden er gået.',end:'Er I uenige om et svar? Tryk på det for at godkende eller underkende det. Pointene følger selv med.',over:'Spil igen starter forfra med de samme spillere.'}[s.ph];
+  $('tip').textContent={lobby:P.length?`${P.length} er med.`:'Spillet kan starte, når den første er med.',run:'Runden slutter, når alle har afleveret, eller tiden er gået.',end:busy?'AI-dommeren læser svarene…':bad?s.j+'. Tryk på et svar for selv at bedømme det.':'Er I uenige om et svar? Tryk på det for at godkende eller underkende det. Pointene følger selv med.',over:'Spil igen starter forfra med de samme spillere.'}[s.ph];
   const S=$('stage');
   if(s.ph=='lobby'){
    const opt=(a,v,u)=>a.map(x=>`<option value="${x}"${x==v?' selected':''}>${x} ${u}</option>`).join('');
-   S.innerHTML=`<div class="lobby"><div class="qr">${up?qr:'<p>Forbinder…</p>'}</div><div><h2>Scan, og vær med</h2><ol><li>Der kommer et bogstav og fire kategorier.</li><li>Skriv ét ord i hver kategori, der begynder med bogstavet.</li><li>Hvert rigtigt svar giver 1 point. Den hurtigste med flest rigtige vinder runden.</li><li>Først til ${s.M} point vinder spillet.</li></ol><div class="set"><label for="M">Spil til<select id="M">${opt([25,50,75,100],s.M,'point')}</select></label><label for="T">Tid pr. bogstav<select id="T">${opt([60,90,120,180],s.T,'sekunder')}</select></label></div></div></div>`;
+   S.innerHTML=`<div class="lobby"><div class="qr">${up?qr:'<p>Forbinder…</p>'}</div><div><h2>Scan, og vær med</h2><ol><li>Der kommer et bogstav og fire kategorier.</li><li>Skriv ét ord i hver kategori, der begynder med bogstavet.</li><li>Hvert rigtigt svar giver 1 point. Den hurtigste med flest rigtige vinder runden.</li><li>Først til ${s.M} point vinder spillet.</li></ol><div class="set"><label for="M">Spil til<select id="M">${opt([25,50,75,100],s.M,'point')}</select></label><label for="T">Tid pr. bogstav<select id="T">${opt([60,90,120,180],s.T,'sekunder')}</select></label></div><div id="ai"></div></div></div>`;aiBox();
    for(const i of ['M','T'])$(i).onchange=e=>{s[i]=+e.target.value;save();draw()};
   }else if(s.ph=='run'){
    const wait=s.t0>Date.now();shown=wait?'wait':'run';
    S.innerHTML=`<div class="run"><div class="tile f${wait?' tal':''}" id="tile">${wait?Math.ceil((s.t0-Date.now())/1000):s.L}</div><div>${wait?'<h2 style="font-size:60px">Gør jer klar</h2>':`<ul class="cats f">${s.K.map(k=>`<li>${k}</li>`).join('')}</ul><div id="tid" class="f"></div>`}<div class="who" id="who"></div></div></div>`;who();tick();
   }else if(s.ph=='end'){
    const R=places(),w=R.filter(r=>!r.p),o=[...R.map(r=>r.k),...P.filter(k=>!R.some(r=>r.k==k))];
-   S.innerHTML=`<div class="res"><h2>${w.length?`${esc(w.map(r=>s.pl[r.k].n).join(' og '))} vinder ${s.L} med ${w[0].c} rigtige`:`Ingen havde rigtige svar med ${s.L}`}</h2><div class="scroll"><table><thead><tr><th>Navn</th>${s.K.map(k=>`<th>${k}</th>`).join('')}<th>Tid</th><th>Point</th></tr></thead><tbody>${o.map(k=>`<tr><td>${esc(s.pl[k].n)}</td>${[0,1,2,3].map(i=>{const v=s.a[k]?.v[i]?.trim();return `<td><button data-c="${k}:${i}" class="${good(k,i)?'':'no'}" aria-pressed="${good(k,i)}"${v?'':' disabled'}>${v?esc(v):'–'}</button></td>`}).join('')}<td>${s.a[k]?.l?(s.a[k].ms/1000).toFixed(1).replace('.',',')+' s':'–'}</td><td>${s.hist[s.rd]?.[k]?'+'+s.hist[s.rd][k]:0}</td></tr>`).join('')}</tbody></table></div></div>`;
+   S.innerHTML=`<div class="res"><h2>${busy?'Svarene bliver tjekket…':w.length?`${esc(w.map(r=>s.pl[r.k].n).join(' og '))} vinder ${s.L} med ${w[0].c} rigtige`:`Ingen havde rigtige svar med ${s.L}`}</h2><div class="scroll"><table><thead><tr><th>Navn</th>${s.K.map(k=>`<th>${k}</th>`).join('')}<th>Tid</th><th>Point</th></tr></thead><tbody>${o.map(k=>`<tr><td>${esc(s.pl[k].n)}</td>${[0,1,2,3].map(i=>{const v=s.a[k]?.v[i]?.trim();return `<td><button data-c="${k}:${i}" class="${good(k,i)?'':'no'}" aria-pressed="${good(k,i)}"${v?'':' disabled'}>${v?esc(v):'–'}${v&&!good(k,i)&&s.ai?.[k+':'+i]?.grund?`<small>${esc(s.ai[k+':'+i].grund)}</small>`:''}</button></td>`}).join('')}<td>${s.a[k]?.l?(s.a[k].ms/1000).toFixed(1).replace('.',',')+' s':'–'}</td><td>${s.hist[s.rd]?.[k]?'+'+s.hist[s.rd][k]:0}</td></tr>`).join('')}</tbody></table></div></div>`;
   }else{const b=board(),m=b[0]?.p||0,t=b.filter(x=>x.p==m).map(x=>esc(x.n));
    S.innerHTML=`<div class="over"><p>${!m?'':t.length>1?'Delt førsteplads':'Vinderen er'}</p><div class="f">${m?t.join(' og '):'Ingen fik point'}</div><p>${m?m+' point':''}</p></div>`}
  }
@@ -86,15 +104,15 @@ function host(){
   const x=s.T*1000+d;if($('tid'))$('tid').textContent=Math.ceil(Math.max(0,x)/1000);if(x<-1500)finish()}
  setInterval(tick,150);
  $('go').onclick=()=>({lobby:begin,run:finish,end:next,over:()=>{s=fresh({room:s.room,key:s.key,T:s.T,M:s.M,pl:s.pl,nk:s.nk});sync()}})[s.ph]();
- $('skip').onclick=begin;
- $('stage').onclick=e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c||s.ph!='end')return;s.x[c]=!good(...c.split(':'));reckon();sync();document.querySelector(`[data-c="${c}"]`)?.focus()};
+ $('skip').onclick=()=>s.ph=='end'?judge():begin();
+ $('stage').onclick=e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c||s.ph!='end'||s.j=='venter')return;s.x[c]=!good(...c.split(':'));reckon();sync();document.querySelector(`[data-c="${c}"]`)?.focus()};
  const sure=(w,f)=>{if(arm==w){arm='';f()}else{arm=w;side();setTimeout(()=>{if(arm==w){arm='';side()}},3000)}};
  $('board').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k)sure(k,()=>{delete s.pl[k];delete s.a[k];if(s.ph=='end')reckon();if(s.ph=='run'&&keys().length&&keys().every(j=>s.a[j]?.l))return finish();sync()})};
  $('new').onclick=()=>sure('new',()=>{s=fresh({room:s.room,key:s.key,T:s.T,M:s.M});sync()});
  $('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();p?.catch(()=>{})};
  net=link(s.room,s.key,'v','h',got,u=>{up=u;if(u)cast();if(s.ph=='lobby')draw()});
  setInterval(()=>cast(),4000);
- save();draw();
+ save();draw();if(s.ph=='end'&&s.j=='venter')Dommer.on()?judge():(s.j='',sync());
 }
 
 // ---- telefonen ----
@@ -116,7 +134,7 @@ function phone(room,key){
  const left=()=>Math.max(0,st.T-(Date.now()-me.t0));
  function ui(){
   const p=mine(),wait=st?.ph=='run'&&me.t0>Date.now();
-  const m=!st?'vent':!me.name?'navn'+err:!p?'ind':st.ph=='run'?st.q+(me.l?'l':wait?'w':'r'):st.ph=='end'?['end',st.q,p.c,p.p,p.nr,p.pt].join():st.ph+p.n+p.pt;
+  const m=!st?'vent':!me.name?'navn'+err:!p?'ind':st.ph=='run'?st.q+(me.l?'l':wait?'w':'r'):st.ph=='end'?['end',st.j,st.q,p.c,p.p,p.nr,p.pt].join():st.ph+p.n+p.pt;
   if(m==mode)return;mode=m;
   const say=(a,b)=>M.innerHTML=`<h1>${a}</h1><p>${b}</p>`;
   if(!st)return say('Forbinder…','Siden på den fælles skærm skal være åben.');
@@ -129,6 +147,7 @@ function phone(room,key){
   if(!p)return say('Du er på vej ind…','Et øjeblik.');
   if(st.ph=='lobby'){say(`Du er med, ${esc(p.n)}`,'Hold telefonen klar. Bogstavet kommer her, når spillet starter.');M.insertAdjacentHTML('beforeend','<button id="re">Skift navn</button>');$('re').onclick=()=>{me.name='';was=false;ui()};return}
   if(st.ph=='over')return say('Spillet er slut',`Du fik ${p.pt} point i alt. Se vinderen på den fælles skærm.`);
+  if(st.ph=='end'&&st.j)return say('Svarene bliver tjekket…','Dine point kommer om et øjeblik.');
   if(st.ph=='end'){M.innerHTML=`<h1>${p.nr?`Du blev nummer ${p.nr}`:'Ingen rigtige denne gang'}</h1><div class="f big">+${p.p}</div><p>${p.c} af 4 rigtige. Du har ${p.pt} point i alt.</p>`;return}
   if(me.l){say('Afleveret!',`Din tid er ${(me.ms/1000).toFixed(1).replace('.',',')} sekunder. Vent på de andre.`);M.insertAdjacentHTML('beforeend',`<ul>${me.v.map((v,i)=>`<li>${st.K[i]}: <b>${esc(v)||'–'}</b></li>`).join('')}</ul>`);return}
   if(wait){M.innerHTML='<div class="f cd" id="cd"></div>';return tick()}
