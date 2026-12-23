@@ -25,9 +25,9 @@ h1{font-size:clamp(32px,3.6vw,52px)}
 aside{background:var(--deep);padding:24px;display:flex;flex-direction:column;gap:14px}
 aside h2{font-size:28px}
 #board{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-#board li{display:grid;grid-template-columns:1.3em minmax(0,1fr) auto auto;gap:10px;align-items:center;font-size:21px;font-weight:800;background:#ffffff17;border-radius:10px;padding:5px 6px 5px 14px}
+#board li{display:grid;grid-template-columns:1.3em minmax(0,1fr) auto;min-height:54px;gap:10px;align-items:center;font-size:21px;font-weight:800;background:#ffffff17;border-radius:10px;padding:5px 6px 5px 14px}
 #board li.top{background:#fff;color:var(--ink)}#board span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#board b{font-size:28px}#board button{border:0;padding:0 10px;font-size:14px;font-weight:600;min-width:44px}
+#board b{font-size:28px;padding-right:10px}#board.edit li{grid-template-columns:minmax(0,1fr) 44px 1.6em 44px auto;gap:2px;font-size:18px}#board.edit i{display:none}#board.edit b{padding:0;text-align:center;font-size:24px}#board button{border:0;padding:0 6px;font-size:28px;min-width:44px}#board .fj{font-size:14px;font-weight:600}
 #foot{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px}#foot button{flex:1}
 .lobby{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:center}
 .qr{width:min(56vh,36vw);aspect-ratio:1;background:#fff;color:var(--ink);border-radius:22px;padding:10px;display:grid;place-items:center}.qr svg{width:100%;height:100%;display:block}
@@ -43,9 +43,7 @@ aside h2{font-size:28px}
 table{width:100%;border-collapse:separate;border-spacing:5px 4px}th{text-align:left;font-size:17px;padding:4px 8px;vertical-align:bottom}td{font-weight:800;font-size:19px}td:last-child{text-align:center;font-size:26px;line-height:1;white-space:nowrap}
 td{padding:0 4px;line-height:1.15}td:nth-last-child(2){white-space:nowrap}
 td button{width:100%;min-width:104px;min-height:44px;line-height:1.2;text-align:left;border:0;background:#fff;color:var(--ink);padding:4px 12px;overflow-wrap:anywhere}td button:hover{background:var(--pale)}
-td small{display:block;font-size:13px;font-weight:600;color:var(--pale);text-decoration:none}
-#ai{margin-top:18px}#ai p{margin:6px 0;font-size:16px}#ai label{font-weight:600}#ai form div{display:flex;gap:8px}#ai input{flex:1;border:0;background:#fff;color:var(--ink);padding:8px 14px}
-td button.no{background:#ffffff1c;color:#fff;text-decoration:line-through;font-weight:600}td button.no small{display:inline-block;width:100%}td button:disabled{opacity:1;text-decoration:none}
+td button.no{background:#ffffff1c;color:#fff;text-decoration:line-through;font-weight:600}td button:disabled{opacity:1;text-decoration:none}
 .over{text-align:center}.over .f{font-size:clamp(44px,7vw,110px);overflow-wrap:anywhere}.over p{font-size:24px}
 #ph{max-width:520px;min-height:100%;margin:auto;padding:28px 20px 40px}#ph h1{font-size:38px;margin-bottom:10px}#ph form{display:grid;gap:14px}
 #ph input{width:100%;font-size:20px;min-height:54px;border:0;background:#fff;color:var(--ink);padding:10px 14px;box-shadow:inset 0 0 0 3px transparent}#ph input.ok{box-shadow:inset 0 0 0 4px #2fa883}#ph input.no{box-shadow:inset 0 0 0 4px #e8842c}
@@ -60,8 +58,8 @@ td button.no{background:#ffffff1c;color:#fff;text-decoration:line-through;font-w
 <section id="left"><header><h1>Bogstavspillet</h1><div class="f" id="rd"></div></header>
 <div id="stage"></div>
 <div id="ctl"><button id="go" class="main"></button><button id="skip">Nyt bogstav</button><p id="tip" aria-live="polite"></p></div></section>
-<aside><h2>Stillingen</h2><ol id="board"></ol><div id="foot"><button id="full">Fuld skærm</button><button id="new">Nyt spil</button></div></aside>
+<aside><h2>Stillingen</h2><ol id="board"></ol><div id="foot"><button id="ret">Ret point</button><button id="full">Fuld skærm</button><button id="new">Nyt spil</button></div></aside>
 </main>
 <div id="ph" hidden></div>
-<script src="qr.js"></script><script src="net.js"></script><script src="dommer.js"></script><script src="spil.js"></script>
+<script src="qr.js"></script><script src="net.js"></script><script src="spil.js"></script>
 </body></html>
