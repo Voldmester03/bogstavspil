@@ -4,7 +4,7 @@
 const $=i=>document.getElementById(i),esc=x=>String(x).replace(/[&<>"']/g,m=>`&#${m.charCodeAt(0)};`);
 const LETTERS=[...'ABDEFGHIJKLMNOPRSTV'];
 const CATS=['Land','By','Dyr','Noget, man kan spise','Noget, man kan drikke','Drengenavn','Pigenavn','Film eller serie','Kendt person','Sang','Band eller sanger','Noget i køkkenet','Noget i stuen','Arbejde','Sport eller hobby','Mærke eller firma','Noget i en kuffert','Julegave','Tøj eller sko','Noget i naturen','Person fra en film eller bog','Noget i en taske','Noget til nytårsaften','Noget i en have','Slik eller kage','Noget, der larmer','Noget, der er koldt','Noget på badeværelset','Noget i et supermarked','Noget, børn leger med','Noget, der kan køre, sejle eller flyve','Noget, man kan være bange for'];
-const POINT=[5,4,3,2,1],COUNT=3000;
+const COUNT=3000;
 const first=(v,L)=>v.trim().replace(/^[^\p{L}\p{N}]+/u,'').charAt(0).toUpperCase()==L;
 const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const mix=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.floor(Math.random()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -12,17 +12,19 @@ const mix=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.floor(Math.random()
 // ---- fælles skærm ----
 function host(){
  const KEY='bogstavspil-skaerm';
- const fresh=o=>({room:rnd(9),key:rnd(16),T:90,N:8,pl:{},nk:1,...o,ph:'lobby',rd:1,q:0,L:'',K:[],t0:0,a:{},x:{},hist:{},ls:[],cs:[]});
- let s=load(KEY)||fresh(),up=false,arm='',net;
+ const fresh=o=>({room:rnd(9),key:rnd(16),T:90,M:75,pl:{},nk:1,...o,ph:'lobby',rd:1,q:0,L:'',K:[],t0:0,a:{},x:{},hist:{},ls:[],cs:[]});
+ let s={M:75,...(load(KEY)||fresh())},up=false,arm='',net;
  $('host').hidden=false;
  const keys=()=>Object.keys(s.pl),of=id=>keys().find(k=>s.pl[k].id==id);
  const good=(k,i)=>{const v=s.a[k]?.v[i]?.trim();return !!v&&(s.x[k+':'+i]??first(v,s.L))};
  const count=k=>[0,1,2,3].filter(i=>good(k,i)).length;
  // Flest rigtige først, derefter hurtigste. Samme antal og samme tid deler pladsen
  const places=()=>{const r=keys().filter(k=>count(k)).map(k=>({k,c:count(k),ms:s.a[k].ms})).sort((a,b)=>b.c-a.c||a.ms-b.ms);let p=0;r.forEach((x,i)=>{if(!i||x.c!=r[i-1].c||x.ms!=r[i-1].ms)p=i;x.p=p});return r};
- const reckon=()=>{const o=s.hist[s.rd]={};for(const x of places())if(POINT[x.p])o[x.k]=POINT[x.p]};
+ const reckon=()=>{const o=s.hist[s.rd]={};for(const x of places())o[x.k]=x.c};
  const total=k=>Object.values(s.hist).reduce((a,o)=>a+(o[k]||0),0);
  const board=()=>keys().map(k=>({k,n:s.pl[k].n,p:total(k)})).sort((a,b)=>b.p-a.p);
+ // Slut, når én er nået målet. Står flere lige i spidsen, spilles der en runde til
+ const done=()=>{const b=board();return b[0]?.p>=s.M&&b[0].p>(b[1]?.p??-1)};
  const save=()=>store(KEY,s);
  function cast(x){const R=s.ph=='end'?places():[];net.send({t:'s',ph:s.ph,q:s.q,L:s.L,K:s.K,T:s.T*1000,e:Date.now()-s.t0,
   pl:keys().map(k=>({id:s.pl[k].id,n:s.pl[k].n,l:!!s.a[k]?.l,pt:total(k),...(s.ph=='end'?{c:count(k),p:s.hist[s.rd]?.[k]||0,nr:(R.find(r=>r.k==k)?.p??-1)+1}:{})})),...x})}
@@ -30,7 +32,7 @@ function host(){
  const pick=(all,used,n)=>{let o=mix(all.filter(x=>!used.includes(x))).slice(0,n);if(o.length<n){used.length=0;o=mix(all).slice(0,n)}used.push(...o);return o};
  function begin(){s.ph='run';s.q=Date.now();s.t0=Date.now()+COUNT;s.L=pick(LETTERS,s.ls,1)[0];s.K=pick(CATS,s.cs,4);s.a={};s.x={};sync()}
  function finish(){s.ph='end';reckon();sync()}
- function next(){if(s.rd>=s.N)s.ph='over';else{s.rd++;return begin()}sync()}
+ function next(){if(done())s.ph='over';else{s.rd++;return begin()}sync()}
  function got(m){
   const id=String(m.id||'').slice(0,24);if(!id)return;let k=of(id);
   if(m.t=='join'){
@@ -60,15 +62,15 @@ function host(){
   $('new').textContent=arm=='new'?'Slet alle point?':'Nyt spil'}
  let shown='';
  function draw(){
-  side();const P=keys(),go=$('go');$('rd').textContent=s.ph=='lobby'?'':s.ph=='over'?'Slut':`Runde ${s.rd} af ${s.N}`;
+  side();const P=keys(),go=$('go');$('rd').textContent=s.ph=='lobby'?'':s.ph=='over'?'Slut':`Runde ${s.rd}, først til ${s.M}`;
   $('skip').hidden=s.ph!='run';go.hidden=false;go.disabled=!P.length;
-  go.textContent={lobby:'Start spillet',run:'Stop runden',end:s.rd>=s.N?'Se vinderen':'Næste bogstav',over:'Spil igen'}[s.ph];
+  go.textContent={lobby:'Start spillet',run:'Stop runden',end:done()?'Se vinderen':'Næste bogstav',over:'Spil igen'}[s.ph];
   $('tip').textContent={lobby:P.length?`${P.length} er med.`:'Spillet kan starte, når den første er med.',run:'Runden slutter, når alle har afleveret, eller tiden er gået.',end:'Er I uenige om et svar? Tryk på det for at godkende eller underkende det. Pointene følger selv med.',over:'Spil igen starter forfra med de samme spillere.'}[s.ph];
   const S=$('stage');
   if(s.ph=='lobby'){
    const opt=(a,v,u)=>a.map(x=>`<option value="${x}"${x==v?' selected':''}>${x} ${u}</option>`).join('');
-   S.innerHTML=`<div class="lobby"><div class="qr">${up?qr:'<p>Forbinder…</p>'}</div><div><h2>Scan, og vær med</h2><ol><li>Der kommer et bogstav og fire kategorier.</li><li>Skriv ét ord i hver kategori, der begynder med bogstavet.</li><li>Hurtigst med fire rigtige vinder runden og får 5 point. De næste får 4, 3, 2 og 1.</li></ol><div class="set"><label for="N">Runder<select id="N">${opt([5,8,10,15],s.N,'runder')}</select></label><label for="T">Tid pr. bogstav<select id="T">${opt([60,90,120,180],s.T,'sekunder')}</select></label></div></div></div>`;
-   for(const i of ['N','T'])$(i).onchange=e=>{s[i]=+e.target.value;save()};
+   S.innerHTML=`<div class="lobby"><div class="qr">${up?qr:'<p>Forbinder…</p>'}</div><div><h2>Scan, og vær med</h2><ol><li>Der kommer et bogstav og fire kategorier.</li><li>Skriv ét ord i hver kategori, der begynder med bogstavet.</li><li>Hvert rigtigt svar giver 1 point. Den hurtigste med flest rigtige vinder runden.</li><li>Først til ${s.M} point vinder spillet.</li></ol><div class="set"><label for="M">Spil til<select id="M">${opt([25,50,75,100],s.M,'point')}</select></label><label for="T">Tid pr. bogstav<select id="T">${opt([60,90,120,180],s.T,'sekunder')}</select></label></div></div></div>`;
+   for(const i of ['M','T'])$(i).onchange=e=>{s[i]=+e.target.value;save();draw()};
   }else if(s.ph=='run'){
    const wait=s.t0>Date.now();shown=wait?'wait':'run';
    S.innerHTML=`<div class="run"><div class="tile f${wait?' tal':''}" id="tile">${wait?Math.ceil((s.t0-Date.now())/1000):s.L}</div><div>${wait?'<h2 style="font-size:60px">Gør jer klar</h2>':`<ul class="cats f">${s.K.map(k=>`<li>${k}</li>`).join('')}</ul><div id="tid" class="f"></div>`}<div class="who" id="who"></div></div></div>`;who();tick();
@@ -83,12 +85,12 @@ function host(){
   if(shown!='run')return draw();
   const x=s.T*1000+d;if($('tid'))$('tid').textContent=Math.ceil(Math.max(0,x)/1000);if(x<-1500)finish()}
  setInterval(tick,150);
- $('go').onclick=()=>({lobby:begin,run:finish,end:next,over:()=>{s=fresh({room:s.room,key:s.key,T:s.T,N:s.N,pl:s.pl,nk:s.nk});sync()}})[s.ph]();
+ $('go').onclick=()=>({lobby:begin,run:finish,end:next,over:()=>{s=fresh({room:s.room,key:s.key,T:s.T,M:s.M,pl:s.pl,nk:s.nk});sync()}})[s.ph]();
  $('skip').onclick=begin;
  $('stage').onclick=e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c||s.ph!='end')return;s.x[c]=!good(...c.split(':'));reckon();sync();document.querySelector(`[data-c="${c}"]`)?.focus()};
  const sure=(w,f)=>{if(arm==w){arm='';f()}else{arm=w;side();setTimeout(()=>{if(arm==w){arm='';side()}},3000)}};
  $('board').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k)sure(k,()=>{delete s.pl[k];delete s.a[k];if(s.ph=='end')reckon();if(s.ph=='run'&&keys().length&&keys().every(j=>s.a[j]?.l))return finish();sync()})};
- $('new').onclick=()=>sure('new',()=>{s=fresh({room:s.room,key:s.key,T:s.T,N:s.N});sync()});
+ $('new').onclick=()=>sure('new',()=>{s=fresh({room:s.room,key:s.key,T:s.T,M:s.M});sync()});
  $('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();p?.catch(()=>{})};
  net=link(s.room,s.key,'v','h',got,u=>{up=u;if(u)cast();if(s.ph=='lobby')draw()});
  setInterval(()=>cast(),4000);
